@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="FX MTF">
+<meta name="theme-color" content="#0d1117">
+<link rel="manifest" href="./manifest.json">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<title>FX MTF アナライザー</title>
+<style>
+  :root {
+    --bg: #0d1117; --surface: #161b22; --border: #21262d;
+    --buy: #00d4aa; --sell: #ff4757; --warn: #ffa502;
+    --text: #e6edf3; --dim: #7d8590; --mono: 'Courier New', monospace;
+    --safe-top: env(safe-area-inset-top);
+    --safe-bottom: env(safe-area-inset-bottom);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, sans-serif;
+    padding: calc(16px + var(--safe-top)) 16px calc(16px + var(--safe-bottom));
+    max-width: 480px; margin: 0 auto;
+    min-height: 100vh;
+  }
+
+  header { margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--border); display:flex; justify-content:space-between; align-items:center; }
+  .logo { font-family: var(--mono); font-size: 1rem; color: var(--buy); }
+  .logo span { color: var(--dim); }
+  .session-badge { font-size: 0.65rem; font-family: var(--mono); padding: 3px 10px; border-radius: 20px; background: rgba(0,212,170,0.1); color: var(--buy); border: 1px solid rgba(0,212,170,0.2); }
+
+  .pair-row { display:flex; gap:8px; margin-bottom:14px; }
+  .pair-btn { flex:1; background: var(--surface); border: 1px solid var(--border); color: var(--dim); padding: 10px; border-radius: 10px; font-size: 0.85rem; font-weight: 700; cursor: pointer; font-family: var(--mono); transition: all 0.15s; }
+  .pair-btn.active { background: rgba(0,212,170,0.12); border-color: var(--buy); color: var(--buy); }
+
+  .price-wrap { margin-bottom: 14px; }
+  .price-label { font-size: 0.63rem; color: var(--dim); letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 6px; }
+  .price-input { width:100%; background: var(--surface); border: 1px solid var(--border); color: var(--text); padding: 14px 16px; border-radius: 12px; font-family: var(--mono); font-size: 1.6rem; font-weight: 700; outline: none; text-align: center; transition: border-color 0.2s; }
+  .price-input:focus { border-color: var(--buy); }
+  .price-input::placeholder { color: var(--border); font-size: 1.2rem; }
+
+  .btn { width:100%; background: var(--buy); color: #0d1117; border: none; padding: 15px; border-radius: 12px; font-size: 1rem; font-weight: 700; cursor: pointer; margin-bottom: 6px; transition: opacity 0.2s; }
+  .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .hint { font-size: 0.63rem; color: var(--dim); text-align: center; margin-bottom: 18px; }
+
+  .result { display: none; }
+
+  .master-card { border-radius: 14px; padding: 18px; margin-bottom: 12px; border: 1px solid var(--border); position: relative; overflow: hidden; }
+  .master-card::before { content:''; position:absolute; top:0;left:0;right:0; height:4px; background: var(--bar, var(--border)); }
+  .master-card.buy { background: rgba(0,212,170,0.05); --bar: var(--buy); }
+  .master-card.sell { background: rgba(255,71,87,0.05); --bar: var(--sell); }
+  .master-card.neutral { background: var(--surface); --bar: var(--dim); }
+  .master-top { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:14px; }
+  .master-label { font-size: 0.6rem; color: var(--dim); letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 4px; }
+  .master-sig { font-family: var(--mono); font-size: 1.6rem; font-weight: 700; }
+  .master-sig.buy { color: var(--buy); }
+  .master-sig.sell { color: var(--sell); }
+  .master-sig.neutral { color: var(--dim); }
+  .conf-label { font-size: 0.6rem; color: var(--dim); margin-bottom: 4px; text-align:right; }
+  .conf-val { font-family: var(--mono); font-size: 1.3rem; font-weight: 700; color: var(--warn); text-align:right; }
+
+  .trade-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; margin-bottom: 10px; }
+  .trade-box { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px; text-align: center; }
+  .trade-box-label { font-size: 0.58rem; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 5px; }
+  .trade-box-label.entry { color: var(--warn); }
+  .trade-box-label.sl { color: var(--sell); }
+  .trade-box-label.tp { color: var(--buy); }
+  .trade-box-val { font-family: var(--mono); font-size: 0.92rem; font-weight: 700; }
+  .trade-box-sub { font-size: 0.58rem; color: var(--dim); margin-top: 3px; font-family: var(--mono); }
+  .rrr-row { text-align:right; font-size:0.63rem; color:var(--dim); font-family:var(--mono); }
+
+  .tf-grid { display: grid; grid-template-columns: repeat(2,1fr); gap: 10px; margin-bottom: 12px; }
+  .tf-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px; position: relative; overflow: hidden; }
+  .tf-card::before { content:''; position:absolute; top:0;left:0;bottom:0; width:3px; background: var(--lbar, var(--border)); }
+  .tf-card.buy { --lbar: var(--buy); }
+  .tf-card.sell { --lbar: var(--sell); }
+  .tf-card.neutral { --lbar: var(--dim); }
+  .tf-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:7px; }
+  .tf-name { font-family: var(--mono); font-size: 0.72rem; font-weight: 700; color: var(--dim); }
+  .tf-sig { font-size: 0.7rem; font-weight: 700; }
+  .tf-sig.buy { color: var(--buy); }
+  .tf-sig.sell { color: var(--sell); }
+  .tf-sig.neutral { color: var(--dim); }
+  .tf-rsi-row { display:flex; align-items:center; gap:6px; margin-bottom:6px; }
+  .tf-rsi-label { font-size:0.56rem; color:var(--dim); min-width:26px; }
+  .tf-rsi-track { flex:1; height:5px; background:var(--border); border-radius:3px; }
+  .tf-rsi-fill { height:100%; border-radius:3px; background:linear-gradient(90deg,var(--buy),var(--warn),var(--sell)); }
+  .tf-rsi-val { font-family:var(--mono); font-size:0.66rem; font-weight:700; min-width:26px; text-align:right; }
+  .tf-reason { font-size: 0.62rem; color: var(--dim); line-height: 1.5; }
+
+  .section-title { font-size: 0.63rem; color: var(--dim); letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 10px; display:flex; align-items:center; gap:6px; }
+  .section-title::after { content:''; flex:1; height:1px; background:var(--border); }
+
+  .ob-list, .fvg-list { margin-bottom: 12px; display:flex; flex-direction:column; gap:8px; }
+  .ob-card, .fvg-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px; display:flex; justify-content:space-between; align-items:center; position:relative; overflow:hidden; }
+  .ob-card::before, .fvg-card::before { content:''; position:absolute; top:0;left:0;bottom:0; width:3px; }
+  .ob-card.bullish::before, .fvg-card.bullish::before { background: var(--buy); }
+  .ob-card.bearish::before, .fvg-card.bearish::before { background: var(--sell); }
+  .ob-type, .fvg-type { font-size: 0.6rem; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 4px; }
+  .ob-type.bullish, .fvg-type.bullish { color: var(--buy); }
+  .ob-type.bearish, .fvg-type.bearish { color: var(--sell); }
+  .ob-range, .fvg-range { font-family: var(--mono); font-size: 0.82rem; font-weight: 600; }
+  .ob-tf-badge, .fvg-tf-badge { font-size: 0.58rem; color: var(--dim); margin-top: 3px; }
+  .ob-dist { font-family: var(--mono); font-size: 0.75rem; color: var(--warn); }
+  .ob-dist-label { font-size: 0.56rem; color: var(--dim); margin-top: 2px; }
+  .ob-strength { display:flex; gap:3px; justify-content:flex-end; margin-top:4px; }
+  .ob-dot { width:6px;height:6px;border-radius:50%;background:var(--border); }
+  .ob-dot.on { background:var(--warn); }
+  .filled-badge { font-size: 0.58rem; padding: 2px 7px; border-radius: 4px; background: rgba(125,133,144,0.15); color: var(--dim); }
+  .open-badge { font-size: 0.58rem; padding: 2px 7px; border-radius: 4px; background: rgba(255,165,2,0.12); color: var(--warn); }
+
+  .analysis-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 24px; }
+  .analysis-text { font-size: 0.78rem; line-height: 1.75; color: var(--text); white-space: pre-wrap; }
+
+  .spinner { display:inline-block; width:13px; height:13px; border:2px solid var(--border); border-top-color:var(--buy); border-radius:50%; animation:spin 0.7s linear infinite; vertical-align:middle; margin-right:5px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .err { background:rgba(255,71,87,0.08);border:1px solid rgba(255,71,87,0.2);border-radius:12px;padding:16px;font-size:0.8rem;color:var(--sell); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">FX <span>MTF + SMC</span></div>
+  <div class="session-badge" id="sess-badge">—</div>
+</header>
+
+<div class="pair-row">
+  <button class="pair-btn active" id="pair-usdjpy" onclick="setPair('USDJPY')">USD/JPY</button>
+  <button class="pair-btn" id="pair-eurusd" onclick="setPair('EURUSD')">EUR/USD</button>
+</div>
+
+<div class="price-wrap">
+  <div class="price-label" id="price-label">現在のUSDJPY価格</div>
+  <input class="price-input" type="number" id="px" step="0.001" placeholder="157.234">
+</div>
+
+<button class="btn" id="btn" onclick="analyze()">🔍 分析する</button>
+<div class="hint">MTF + オーダーブロック + FVG 総合分析</div>
+
+<div class="result" id="result"></div>
+
+<script>
+// PWA Service Worker登録
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+
+let currentPair = 'USDJPY';
+const PAIR_CONFIG = {
+  USDJPY: { label:'現在のUSDJPY価格', placeholder:'157.234', step:'0.001', pipUnit:100, decimals:3, slPips:0.15, tpPips:0.30 },
+  EURUSD: { label:'現在のEURUSD価格', placeholder:'1.0850', step:'0.00001', pipUnit:10000, decimals:5, slPips:0.0015, tpPips:0.0030 }
+};
+
+function setPair(pair) {
+  currentPair = pair;
+  const cfg = PAIR_CONFIG[pair];
+  document.getElementById('pair-usdjpy').className = 'pair-btn'+(pair==='USDJPY'?' active':'');
+  document.getElementById('pair-eurusd').className = 'pair-btn'+(pair==='EURUSD'?' active':'');
+  document.getElementById('price-label').textContent = cfg.label;
+  document.getElementById('px').placeholder = cfg.placeholder;
+  document.getElementById('px').step = cfg.step;
+  document.getElementById('px').value = '';
+  document.getElementById('result').style.display = 'none';
+}
+
+function getSession() {
+  const h = new Date().getUTCHours();
+  if (h>=0&&h<9)  return {name:'東京',color:'#00d4aa'};
+  if (h>=8&&h<17) return {name:'ロンドン',color:'#ffa502'};
+  if (h>=13&&h<22) return {name:'NY',color:'#7b8fff'};
+  return {name:'オフ時間',color:'#7d8590'};
+}
+
+const sess = getSession();
+const sb = document.getElementById('sess-badge');
+sb.textContent = sess.name+'セッション';
+sb.style.color = sess.color;
+sb.style.borderColor = sess.color+'44';
+sb.style.background = sess.color+'15';
+
+function sigClass(t) { if(!t) return 'neutral'; if(t.includes('買い')) return 'buy'; if(t.includes('売り')) return 'sell'; return 'neutral'; }
+function sigIcon(t) {
+  if(!t) return '—';
+  if(t.includes('強い買い')) return '🔥 強買い';
+  if(t.includes('弱い買い')) return '▲ 弱買い';
+  if(t.includes('強い売り')) return '🔥 強売り';
+  if(t.includes('弱い売り')) return '▼ 弱売り';
+  return '— 様子見';
+}
+function dots(n,max=3) { return Array.from({length:max},(_,i)=>`<div class="ob-dot${i<n?' on':''}"></div>`).join(''); }
+function pipsLabel(px,price,pipUnit) { return Math.abs((px-price)*pipUnit).toFixed(1); }
+
+function render(d, px) {
+  const cfg = PAIR_CONFIG[currentPair];
+  const {tfs,master,entry,sl,tp,ob_list,fvg_list,analysis} = d;
+  const mc = sigClass(master.signal);
+  const slPips = sl?pipsLabel(px,sl,cfg.pipUnit):'--';
+  const tpPips = tp?pipsLabel(px,tp,cfg.pipUnit):'--';
+  const rrr = (slPips!=='--'&&tpPips!=='--')?(parseFloat(tpPips)/parseFloat(slPips)).toFixed(1):'--';
+
+  const tfCards = (tfs||[]).map(tf => {
+    const tc=sigClass(tf.signal), rp=Math.max(0,Math.min(100,tf.rsi||50));
+    const rc=tf.rsi>70?'var(--sell)':tf.rsi<30?'var(--buy)':'var(--warn)';
+    return `<div class="tf-card ${tc}"><div class="tf-header"><span class="tf-name">${tf.name}</span><span class="tf-sig ${tc}">${sigIcon(tf.signal)}</span></div><div class="tf-rsi-row"><span class="tf-rsi-label">RSI</span><div class="tf-rsi-track"><div class="tf-rsi-fill" style="width:${rp}%"></div></div><span class="tf-rsi-val" style="color:${rc}">${tf.rsi?tf.rsi.toFixed(1):'--'}</span></div><div class="tf-reason">${tf.reason||''}</div></div>`;
+  }).join('');
+
+  const obCards = (ob_list||[]).map(ob => {
+    const dist=pipsLabel(px,(ob.high+ob.low)/2,cfg.pipUnit);
+    return `<div class="ob-card ${ob.type}"><div><div class="ob-type ${ob.type}">${ob.type==='bullish'?'🟢 Bull OB':'🔴 Bear OB'}</div><div class="ob-range">${ob.low.toFixed(cfg.decimals)} – ${ob.high.toFixed(cfg.decimals)}</div><div class="ob-tf-badge">${ob.timeframe} | ${ob.description||''}</div></div><div style="text-align:right"><div class="ob-dist">${dist}pips</div><div class="ob-dist-label">現在値から</div><div class="ob-strength">${dots(ob.strength||2)}</div></div></div>`;
+  }).join('');
+
+  const fvgCards = (fvg_list||[]).map(fvg => {
+    return `<div class="fvg-card ${fvg.type}"><div><div class="fvg-type ${fvg.type}">${fvg.type==='bullish'?'⬆ Bull FVG':'⬇ Bear FVG'}</div><div class="fvg-range">${fvg.low.toFixed(cfg.decimals)} – ${fvg.high.toFixed(cfg.decimals)}</div><div class="fvg-tf-badge">${fvg.timeframe}</div></div><div>${fvg.filled?'<span class="filled-badge">埋まり済</span>':'<span class="open-badge">未充填</span>'}</div></div>`;
+  }).join('');
+
+  document.getElementById('result').innerHTML = `
+    <div class="master-card ${mc}">
+      <div class="master-top"><div><div class="master-label">総合判定 — ${currentPair}</div><div class="master-sig ${mc}">${sigIcon(master.signal)}</div></div><div><div class="conf-label">一致度</div><div class="conf-val">${master.confidence||'--'}%</div></div></div>
+      <div class="trade-grid">
+        <div class="trade-box"><div class="trade-box-label entry">Entry</div><div class="trade-box-val">${entry?entry.toFixed(cfg.decimals):'--'}</div><div class="trade-box-sub">現在値付近</div></div>
+        <div class="trade-box"><div class="trade-box-label sl">SL</div><div class="trade-box-val">${sl?sl.toFixed(cfg.decimals):'--'}</div><div class="trade-box-sub">${slPips}pips</div></div>
+        <div class="trade-box"><div class="trade-box-label tp">TP</div><div class="trade-box-val">${tp?tp.toFixed(cfg.decimals):'--'}</div><div class="trade-box-sub">${tpPips}pips</div></div>
+      </div>
+      <div class="rrr-row">RRR &nbsp;1 : ${rrr}</div>
+    </div>
+    <div class="tf-grid">${tfCards}</div>
+    <div class="section-title">オーダーブロック</div>
+    <div class="ob-list">${obCards||'<div style="color:var(--dim);font-size:0.78rem;padding:8px">検出なし</div>'}</div>
+    <div class="section-title">フェアバリューギャップ (FVG)</div>
+    <div class="fvg-list">${fvgCards||'<div style="color:var(--dim);font-size:0.78rem;padding:8px">検出なし</div>'}</div>
+    <div class="section-title">分析コメント</div>
+    <div class="analysis-wrap"><div class="analysis-text">${analysis||''}</div></div>`;
+}
+
+async function analyze() {
+  const px = parseFloat(document.getElementById('px').value);
+  if (isNaN(px)) { alert('価格を入力してください'); return; }
+  const cfg = PAIR_CONFIG[currentPair];
+  const btn = document.getElementById('btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>分析中...';
+  const result = document.getElementById('result');
+  result.style.display = 'block';
+  result.innerHTML = `<div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:24px;text-align:center;color:var(--dim);font-size:0.8rem;margin-bottom:12px;"><span class="spinner"></span>${currentPair} MTF + OB + FVG を分析中...</div>`;
+
+  const now = new Date();
+  const prompt = `あなたはSMCに精通したFXスキャルピングトレーダーです。${currentPair}のMTF+SMC分析をJSONのみで返答してください。
+
+【入力】通貨ペア:${currentPair} 現在価格:${px.toFixed(cfg.decimals)} セッション:${sess.name} UTC:${now.toUTCString()}
+
+{"tfs":[{"name":"1分","signal":"強い買い","rsi":63.0,"reason":"短期モメンタム上昇"},{"name":"5分","signal":"弱い買い","rsi":55.5,"reason":"OB付近で反発"},{"name":"15分","signal":"様子見","rsi":50.2,"reason":"レンジ中央"},{"name":"1時間","signal":"強い買い","rsi":57.0,"reason":"上昇トレンド継続"}],"master":{"signal":"弱い買い","confidence":72},"entry":${px.toFixed(cfg.decimals)},"sl":${(px-cfg.slPips).toFixed(cfg.decimals)},"tp":${(px+cfg.tpPips).toFixed(cfg.decimals)},"ob_list":[{"type":"bullish","high":X,"low":X,"timeframe":"15分","description":"直近OB","strength":3},{"type":"bearish","high":X,"low":X,"timeframe":"1時間","description":"上位OB","strength":2}],"fvg_list":[{"type":"bullish","high":X,"low":X,"timeframe":"5分","filled":false},{"type":"bearish","high":X,"low":X,"timeframe":"15分","filled":false}],"analysis":"3行の総合コメント"}
+
+全価格は${currentPair}実勢(${px.toFixed(cfg.decimals)}付近)。signalは「強い買い」「弱い買い」「強い売り」「弱い売り」「様子見」のいずれか。strengthは1〜3。`;
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ model:'claude-sonnet-4-6', max_tokens:1500, messages:[{role:'user',content:prompt}] })
+    });
+    const data = await res.json();
+    const raw = data.content?.map(b=>b.text||'').join('')||'';
+    const m = raw.match(/\{[\s\S]*\}/);
+    if (!m) throw new Error('JSON解析失敗');
+    render(JSON.parse(m[0]), px);
+  } catch(e) {
+    result.innerHTML = `<div class="err">⚠️ 失敗しました。再度お試しください。<br><small style="color:var(--dim)">${e.message}</small></div>`;
+  }
+  btn.disabled = false;
+  btn.innerHTML = '🔍 分析する';
+}
+</script>
+</body>
+</html>
